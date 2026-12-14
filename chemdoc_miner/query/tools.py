@@ -287,7 +287,7 @@ def recommend(need_text: str, *, limit: int = 5) -> dict[str, Any]:
                 "sds_path": product.get("sds_path"),
                 "score": round(score, 2),
                 "reasons": reasons or ["Matched catalog text for this need."],
-                "disclaimer": "推荐依据 TDS 原文，对标关系为销售对照，需配方验证。",
+                "disclaimer": "Recommendations based on TDS text; cross-references are sales references requiring formulation validation.",
             }
         )
     if not picks and hits:
@@ -304,7 +304,7 @@ def recommend(need_text: str, *, limit: int = 5) -> dict[str, Any]:
                     "tds_path": product.get("tds_path"),
                     "score": 0,
                     "reasons": ["Keyword fallback from catalog search."],
-                    "disclaimer": "推荐依据 TDS 原文，对标关系为销售对照，需配方验证。",
+                    "disclaimer": "Recommendations based on TDS text; cross-references are sales references requiring formulation validation.",
                 }
             )
     return {"need": need_text, "recommendations": picks}

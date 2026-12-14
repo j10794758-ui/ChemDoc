@@ -56,18 +56,18 @@ GLOSSARY: list[tuple[str, str]] = [
 ]
 
 FAMILY_LABELS = {
-    "pua": "聚氨酯丙烯酸酯",
-    "pea": "聚酯丙烯酸酯",
-    "ea": "环氧丙烯酸酯",
-    "amine": "氨改性丙烯酸酯",
-    "monomer": "单体 / 活性稀释剂",
-    "photoinitiator": "光引发剂",
-    "petroleum_resin": "石油树脂",
-    "thiol": "硫醇 / 聚硫醇",
-    "dispersant": "分散剂",
-    "phosphate": "磷酸酯",
-    "led_uv": "LED / 滴胶树脂",
-    "other": "其他",
+    "pua": "Polyurethane acrylate",
+    "pea": "Polyester acrylate",
+    "ea": "Epoxy acrylate",
+    "amine": "Amine-modified acrylate",
+    "monomer": "Monomer / diluent",
+    "photoinitiator": "Photoinitiator",
+    "petroleum_resin": "Petroleum resin",
+    "thiol": "Thiol / polythiol",
+    "dispersant": "Dispersant",
+    "phosphate": "Phosphate ester",
+    "led_uv": "LED / doming resin",
+    "other": "Other",
 }
 
 FAMILY_EN = {

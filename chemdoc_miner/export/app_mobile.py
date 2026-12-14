@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from shutil import copyfile
+
+import openpyxl
 
 from chemdoc_miner.db import connect
 from chemdoc_miner.export.ghs_assets import ghs_pictogram_json
@@ -529,15 +532,27 @@ function renderPdfDownload(p, kind) {
   return '<a class="pdf-download" href="' + esc(pdf.url) + '" download="' + esc(pdf.filename) +
     '">↓ Download ' + kind.toUpperCase() + ' (PDF)</a>';
 }
+function renderCompetitive(p) {
+  const comps = p.competitors || [];
+  if (!comps.length) return '<p class="meta">No mapping in Power Dream Competitive Landscape.xlsx</p>';
+  let html = '<p class="ghs-caption" style="margin:0 0 8px">Sales/chemical cross-reference from Power Dream Competitive Landscape.xlsx · formulation validation required</p>';
+  comps.forEach(c => {
+    html += '<div class="section"><h3>' + esc(c.company) + '</h3><div class="chips">';
+    (c.grades || []).forEach(g => { html += '<span class="chip">' + esc(g) + '</span>'; });
+    html += '</div></div>';
+  });
+  return html;
+}
 function renderProductDetail(p) {
   const sw = p.signal_word || (p.sds_summary && p.sds_summary.label_elements && p.sds_summary.label_elements.signal_word);
   const meta = [p.family_en || p.family, p.cas ? "CAS " + p.cas : "", p.revised_date ? "TDS " + p.revised_date : ""].filter(Boolean).join(" · ");
   const uid = "pd" + Date.now();
   $("catalog-detail-out").innerHTML =
     '<div class="card"><div class="hrow"><div><div class="title">' + esc(p.grade_display || p.grade) + signalBadge(sw) + '</div><div class="meta">' + esc(meta) + '</div></div></div>' +
-    '<div class="tabs"><button class="tab on" data-pane="tech">Technical (TDS)</button><button class="tab" data-pane="safe">Safety (SDS)</button></div>' +
+    '<div class="tabs"><button class="tab on" data-pane="tech">Technical (TDS)</button><button class="tab" data-pane="safe">Safety (SDS)</button><button class="tab" data-pane="comp">Competitive</button></div>' +
     '<div class="pane on" id="' + uid + '-tech">' + renderPdfDownload(p, "tds") + renderTechnical(p) + '</div>' +
-    '<div class="pane" id="' + uid + '-safe">' + renderPdfDownload(p, "sds") + renderSafety(p) + '</div></div>';
+    '<div class="pane" id="' + uid + '-safe">' + renderPdfDownload(p, "sds") + renderSafety(p) + '</div>' +
+    '<div class="pane" id="' + uid + '-comp">' + renderCompetitive(p) + '</div></div>';
   $("catalog-detail-out").querySelectorAll(".tab").forEach(btn => {
     btn.onclick = () => {
       $("catalog-detail-out").querySelectorAll(".tab").forEach(t => t.classList.remove("on"));
@@ -921,6 +936,11 @@ def _export_catalog_pdfs(
             digest = document_hashes.get(raw_path)
             source = sources.get(digest)
             if source is None:
+                if not digest:
+                    continue
+                url = f"pdf/{kind}/{digest}.pdf"
+                if any((output_dir / url).exists() for output_dir in output_dirs):
+                    product[f"{kind}_pdf"] = {"url": url, "filename": Path(raw_path).name}
                 continue
             primary_stem = unnumbered_pdf_stem(source.stem, kind)
             preferred = source_names.get(
@@ -953,6 +973,66 @@ def _export_catalog_pdfs(
             product[f"{kind}_pdf"] = {"url": copied[key], "filename": preferred.name}
 
 
+def _norm_grade_key(value: object) -> str:
+    return re.sub(r"\s+", "", str(value or "").strip().upper())
+
+
+def _parse_competitor_cell(value: object) -> list[str]:
+    if value is None:
+        return []
+    text = str(value).strip()
+    if not text or text.upper() == "TBD":
+        return []
+    grades: list[str] = []
+    for part in re.split(r"[/,，、]", text):
+        grade = part.strip()
+        if grade and grade.upper() != "TBD":
+            grades.append(grade)
+    return grades
+
+
+def _load_competitive_landscape() -> dict[str, list[dict[str, list[str]]]]:
+    """Read Power Dream Competitive Landscape.xlsx -> {norm_grade: [{company, grades}]}."""
+    path = DOC_DIR / "Power Dream Competitive Landscape.xlsx"
+    if not path.exists():
+        return {}
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "Competitive Landscape" not in wb.sheetnames:
+            return {}
+        ws = wb["Competitive Landscape"]
+        rows = list(ws.iter_rows(values_only=True))
+    finally:
+        wb.close()
+    if not rows:
+        return {}
+    header = rows[0]
+    companies: list[tuple[int, str]] = []
+    for index in range(2, 7):
+        if index < len(header) and header[index]:
+            companies.append((index, str(header[index]).strip()))
+    mapping: dict[str, list[dict[str, list[str]]]] = {}
+    for row in rows[1:]:
+        pd_value = row[1] if len(row) > 1 else None
+        if pd_value is None:
+            continue
+        pd_text = str(pd_value).strip()
+        if not pd_text or pd_text.lower().startswith("the list covers"):
+            continue
+        competitors: list[dict[str, list[str]]] = []
+        for index, company in companies:
+            grades = _parse_competitor_cell(row[index] if index < len(row) else None)
+            if grades:
+                competitors.append({"company": company, "grades": grades})
+        if not competitors:
+            continue
+        for part in pd_text.split("/"):
+            key = _norm_grade_key(part)
+            if key:
+                mapping[key] = competitors
+    return mapping
+
+
 def export_app_html(out_path: Path | None = None) -> Path:
     conn = connect()
     try:
@@ -969,6 +1049,10 @@ def export_app_html(out_path: Path | None = None) -> Path:
         output_dirs.add(ROOT)
     catalog_payload = json.loads(catalog)
     _export_catalog_pdfs(catalog_payload, document_hashes, output_dirs)
+    competitive = _load_competitive_landscape()
+    if competitive:
+        for product in catalog_payload["products"].values():
+            product["competitors"] = competitive.get(_norm_grade_key(product.get("grade")), [])
     catalog = json.dumps(catalog_payload, ensure_ascii=False).replace("<", "\\u003c")
     finder = json.dumps(
         build_finder_index_from_products(catalog_payload["products"].values()), ensure_ascii=False

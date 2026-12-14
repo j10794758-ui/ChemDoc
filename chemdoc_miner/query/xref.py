@@ -154,7 +154,7 @@ def find_cross_refs(
             "max_hop_reached": max_hop_reached,
             "max_hops": max_hops,
             "groups": groups_out,
-            "disclaimer": "销售/化学对标参考，需配方验证。",
+            "disclaimer": "Sales/chemical cross-reference only. Formulation validation required.",
         }
     finally:
         if own:

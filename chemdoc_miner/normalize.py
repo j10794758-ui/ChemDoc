@@ -250,11 +250,16 @@ def xref_member_company(header: str | None, raw_cell: str | None) -> str:
     return company
 
 
+_CJK = re.compile(r"[\u4e00-\u9fff]")
+
+
 def looks_like_placeholder(value: str | None) -> bool:
     if value is None:
         return True
     text = collapse_ws(str(value))
     if not text:
+        return True
+    if _CJK.search(text):
         return True
     low = text.lower()
     return low.startswith("x-not yet") or low in {"tbd", "n/a", "na", "-", "?", "x"}

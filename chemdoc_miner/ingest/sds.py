@@ -15,25 +15,23 @@ _SECTION = re.compile(
 )
 _SIGNAL_WORDS = frozenset({"DANGER", "WARNING", "NONE", "NONE."})
 
-_PICTOGRAM_RULES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
-    ("GHS06", "Skull and Crossbones", "骷髅", ("H300", "H301", "H310", "H311", "H330", "H331")),
-    ("GHS05", "Corrosion", "腐蚀", ("H314", "H318")),
+_PICTOGRAM_RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("GHS06", "Skull and Crossbones", ("H300", "H301", "H310", "H311", "H330", "H331")),
+    ("GHS05", "Corrosion", ("H314", "H318")),
     (
         "GHS08",
         "Health Hazard",
-        "健康危害",
         ("H334", "H340", "H341", "H350", "H351", "H360", "H361", "H370", "H371", "H372"),
     ),
     (
         "GHS07",
         "Exclamation Mark",
-        "感叹号",
         ("H302", "H312", "H315", "H317", "H319", "H332", "H335", "H336"),
     ),
-    ("GHS09", "Environment", "环境", ("H400", "H410", "H411", "H412", "H413")),
-    ("GHS02", "Flame", "火焰", ("H224", "H225", "H226", "H228")),
-    ("GHS03", "Flame Over Circle", "火焰圆圈", ("H240", "H241", "H242")),
-    ("GHS04", "Gas Cylinder", "气瓶", ("H280", "H281")),
+    ("GHS09", "Environment", ("H400", "H410", "H411", "H412", "H413")),
+    ("GHS02", "Flame", ("H224", "H225", "H226", "H228")),
+    ("GHS03", "Flame Over Circle", ("H240", "H241", "H242")),
+    ("GHS04", "Gas Cylinder", ("H280", "H281")),
 )
 
 
@@ -343,7 +341,7 @@ def _derive_pictograms(
     found: list[dict[str, Any]] = []
     seen_pictos: set[str] = set()
 
-    def add(code: str, name: str, name_zh: str, derived_from: list[str]) -> None:
+    def add(code: str, name: str, derived_from: list[str]) -> None:
         if code in seen_pictos:
             return
         seen_pictos.add(code)
@@ -351,26 +349,25 @@ def _derive_pictograms(
             {
                 "code": code,
                 "name": name,
-                "name_zh": name_zh,
                 "derived_from": derived_from,
                 "source": "inferred_from_h_codes",
             }
         )
 
-    for picto, name, name_zh, prefixes in _PICTOGRAM_RULES:
+    for picto, name, prefixes in _PICTOGRAM_RULES:
         matched = sorted(
             h for h in codes if any(h.startswith(prefix) for prefix in prefixes)
         )
         if matched:
-            add(picto, name, name_zh, matched)
+            add(picto, name, matched)
 
     if re.search(r"aquatic|environment", categories + " " + texts) and "GHS09" not in seen_pictos:
-        add("GHS09", "Environment", "环境", ["category"])
+        add("GHS09", "Environment", ["category"])
     if re.search(r"reproductive|carcinogen|mutagen|respiratory sensit", categories + " " + texts):
         if "GHS08" not in seen_pictos:
-            add("GHS08", "Health Hazard", "健康危害", ["category"])
+            add("GHS08", "Health Hazard", ["category"])
     if re.search(r"skin irrit|eye irrit|allergic|respiratory irrit", texts) and "GHS07" not in seen_pictos:
-        add("GHS07", "Exclamation Mark", "感叹号", ["text"])
+        add("GHS07", "Exclamation Mark", ["text"])
 
     order = [rule[0] for rule in _PICTOGRAM_RULES]
     found.sort(key=lambda item: order.index(item["code"]) if item["code"] in order else 99)

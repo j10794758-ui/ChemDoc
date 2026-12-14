@@ -39,7 +39,7 @@ async function boot() {
   $("stat-products").textContent = stats.products;
   $("stat-eq").textContent = stats.lookup_keys || stats.eq_groups || stats.equivalents;
   $("stat-docs").textContent = stats.documents;
-  const labels = { "": "全部", ...(stats.family_labels || {}) };
+  const labels = { "": "All", ...(stats.family_labels || {}) };
   chipsEl.innerHTML = "";
   for (const [id, label] of Object.entries(labels)) {
     const btn = document.createElement("button");
@@ -59,7 +59,7 @@ async function boot() {
 async function browse() {
   const data = await jget("/api/list?company=Power Dream" + (currentFamily ? "&family=" + encodeURIComponent(currentFamily) : "") + "&limit=60");
   lastHits = (data.products || []).map((p) => ({ kind: "product", product: p }));
-  renderHits(lastHits, `${data.company} · ${data.count} 个型号`);
+  renderHits(lastHits, `${data.company} · ${data.count} products`);
 }
 
 function renderHits(items, headline) {
@@ -114,10 +114,10 @@ function renderSheet(p, reasons) {
         `<tr><td>${escapeHtml(e.src_company)} ${escapeHtml(e.src_grade)}</td><td>${escapeHtml(e.dst_company)} ${escapeHtml(e.dst_grade)}</td><td>${escapeHtml(e.source_file || "")}</td></tr>`
     )
     .join("");
-  const tds = p.tds_path ? `<a href="${fileUrl(p.tds_path)}" target="_blank" rel="noopener">打开 TDS</a>` : "";
-  const sds = p.sds_path ? `<a class="ghost" href="${fileUrl(p.sds_path)}" target="_blank" rel="noopener">打开 SDS</a>` : "";
+  const tds = p.tds_path ? `<a href="${fileUrl(p.tds_path)}" target="_blank" rel="noopener">Open TDS</a>` : "";
+  const sds = p.sds_path ? `<a class="ghost" href="${fileUrl(p.sds_path)}" target="_blank" rel="noopener">Open SDS</a>` : "";
   const reasonBlock = reasons?.length
-    ? `<dt>依据</dt><dd>${reasons.map((r) => escapeHtml(r)).join("<br/>")}</dd>`
+    ? `<dt>Basis</dt><dd>${reasons.map((r) => escapeHtml(r)).join("<br/>")}</dd>`
     : "";
   sheetEl.innerHTML = `
     <div class="sheet-head">
@@ -128,13 +128,13 @@ function renderSheet(p, reasons) {
       <div class="actions">${tds}${sds}</div>
     </div>
     <dl class="grid-kv">
-      <dt>描述</dt><dd>${escapeHtml(p.description || "—")}</dd>
-      <dt>化学名</dt><dd>${escapeHtml(p.chemical_name || "—")}</dd>
+      <dt>Description</dt><dd>${escapeHtml(p.description || "—")}</dd>
+      <dt>Chemical name</dt><dd>${escapeHtml(p.chemical_name || "—")}</dd>
       <dt>CAS</dt><dd>${escapeHtml(p.cas || "—")}</dd>
-      <dt>粘度</dt><dd>${escapeHtml(props.viscosity || "—")}</dd>
-      <dt>官能度</dt><dd>${escapeHtml(props.functionality || "—")}</dd>
-      <dt>外观</dt><dd>${escapeHtml(props.appearance || "—")}</dd>
-      <dt>包装</dt><dd>${escapeHtml(p.package || "—")}</dd>
+      <dt>Viscosity</dt><dd>${escapeHtml(props.viscosity || "—")}</dd>
+      <dt>Functionality</dt><dd>${escapeHtml(props.functionality || "—")}</dd>
+      <dt>Appearance</dt><dd>${escapeHtml(props.appearance || "—")}</dd>
+      <dt>Package</dt><dd>${escapeHtml(p.package || "—")}</dd>
       ${reasonBlock}
     </dl>
     <h3 style="font-family:var(--cond);letter-spacing:.08em;color:var(--amber);font-weight:600;">APPLICATIONS</h3>
@@ -144,9 +144,9 @@ function renderSheet(p, reasons) {
     <h3 style="font-family:var(--cond);letter-spacing:.08em;color:var(--amber);font-weight:600;">OFFSETS</h3>
     <table class="eq">
       <thead><tr><th>FROM</th><th>TO</th><th>SOURCE</th></tr></thead>
-      <tbody>${eqs || "<tr><td colspan=3>无对照</td></tr>"}</tbody>
+      <tbody>${eqs || "<tr><td colspan=3>No offsets</td></tr>"}</tbody>
     </table>
-    <p class="warn">销售对标，需配方验证。勿跨温度比较粘度。</p>
+    <p class="warn">Sales cross-reference; formulation validation required. Do not compare viscosity across temperatures.</p>
   `;
 }
 
@@ -155,17 +155,17 @@ function renderEqOnly(row) {
     <div class="sheet-head"><div><h2>${escapeHtml(row.src_grade)}</h2>
     <span class="badge">${escapeHtml(row.src_company)}</span></div></div>
     <dl class="grid-kv">
-      <dt>对应</dt><dd>${escapeHtml(row.dst_company)} ${escapeHtml(row.dst_grade)}</dd>
-      <dt>化学描述</dt><dd>${escapeHtml(row.chemistry || "—")}</dd>
-      <dt>来源</dt><dd>${escapeHtml(row.source_file || "")}</dd>
+      <dt>Maps to</dt><dd>${escapeHtml(row.dst_company)} ${escapeHtml(row.dst_grade)}</dd>
+      <dt>Chemistry</dt><dd>${escapeHtml(row.chemistry || "—")}</dd>
+      <dt>Source</dt><dd>${escapeHtml(row.source_file || "")}</dd>
     </dl>
-    <p class="warn">销售对标，需配方验证。</p>`;
+    <p class="warn">Sales cross-reference; formulation validation required.</p>`;
 }
 
 async function runQuery() {
   const q = qEl.value.trim();
   if (!q) return;
-  answerEl.textContent = "检索目录中…";
+  answerEl.textContent = "Searching catalog…";
   const data = await jpost("/api/ask", { question: q });
   answerEl.textContent = data.answer || "";
   lastHits = [];
@@ -200,6 +200,6 @@ qEl.addEventListener("keydown", (ev) => {
 });
 
 boot().catch((err) => {
-  answerEl.textContent = "目录尚未建好。请先运行 python -m chemdoc_miner ingest";
+  answerEl.textContent = "Catalog not built yet. Run python -m chemdoc_miner ingest first.";
   console.error(err);
 });

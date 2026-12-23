@@ -1,11 +1,33 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from typing import Any
 
+from chemdoc_miner.glossary import FAMILY_EN
 from chemdoc_miner.normalize import normalize_grade, restore_pdf_spaces
 from chemdoc_miner.query.tools import _row_to_product
+
+FAMILY_ORDER = [
+    "pua",
+    "pea",
+    "ea",
+    "amine",
+    "phosphate",
+    "dispersant",
+    "monomer",
+    "photoinitiator",
+    "thiol",
+    "led_uv",
+    "petroleum_resin",
+    "other",
+]
+
+
+def _natural_grade_key(grade: str) -> tuple[tuple[int, Any], ...]:
+    parts = [part for part in re.split(r"(\d+)", str(grade).upper()) if part]
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
 
 
 def export_catalog_json(conn: sqlite3.Connection) -> str:
@@ -21,6 +43,38 @@ def export_catalog_json(conn: sqlite3.Connection) -> str:
         grades.append(grade)
         products[grade.upper()] = _slim_product(product)
 
+    family_rank = {family: index for index, family in enumerate(FAMILY_ORDER)}
+
+    def grade_sort_key(grade: str) -> tuple[int, tuple[tuple[int, Any], ...]]:
+        family = products.get(grade.upper(), {}).get("family") or "other"
+        return (family_rank.get(family, len(FAMILY_ORDER)), _natural_grade_key(grade))
+
+    grades.sort(key=grade_sort_key)
+
+    extra_families = sorted(
+        {
+            (products.get(grade.upper(), {}).get("family") or "other")
+            for grade in grades
+        }
+        - set(FAMILY_ORDER)
+    )
+    grade_groups: list[dict[str, Any]] = []
+    for family in FAMILY_ORDER + extra_families:
+        family_grades = [
+            grade
+            for grade in grades
+            if (products.get(grade.upper(), {}).get("family") or "other") == family
+        ]
+        if not family_grades:
+            continue
+        grade_groups.append(
+            {
+                "family": family,
+                "label": FAMILY_EN.get(family, family),
+                "grades": family_grades,
+            }
+        )
+
     alias_rows = conn.execute(
         "SELECT alias, grade FROM aliases WHERE company = 'Power Dream'"
     ).fetchall()
@@ -34,6 +88,7 @@ def export_catalog_json(conn: sqlite3.Connection) -> str:
     payload = {
         "count": len(products),
         "grades": grades,
+        "grade_groups": grade_groups,
         "aliases": aliases,
         "products": products,
     }

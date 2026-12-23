@@ -129,7 +129,7 @@ def load_equivalence_rows() -> list[dict[str, Any]]:
 
 
 def _offsets() -> list[EqGroup]:
-    path = XLS_DIR / "Offsets Management 2026-2.xlsx"
+    path = XLS_DIR / "Offsets Management 2026-new.xlsx"
     wb = load_workbook(path, read_only=False, data_only=True)
     ws = wb["Competitive Landscape"]
     data = list(ws.iter_rows(values_only=True))

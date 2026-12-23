@@ -135,6 +135,30 @@ button.action:active{background:var(--accent-active);transform:scale(0.98)}
   border-radius:var(--radius-lg);padding:12px;margin-bottom:12px;
   box-shadow:var(--shadow-card);
 }
+.combo{position:relative;flex:1;min-width:0;display:flex}
+.combo input{width:100%}
+.grade-suggest{
+  position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:150;
+  max-height:min(56vh,420px);overflow:auto;
+  background:var(--dropdown);border:1px solid var(--border-dropdown);
+  border-radius:var(--radius-sm);box-shadow:var(--shadow-dropdown);
+  padding:4px 0;
+}
+.grade-suggest .sg-head{
+  position:sticky;top:0;z-index:1;
+  padding:7px 12px;font-size:.68rem;font-weight:600;
+  text-transform:uppercase;letter-spacing:.07em;
+  color:var(--text-secondary);background:var(--dropdown);
+  border-bottom:1px solid var(--border);
+}
+.grade-suggest .sg-item{
+  padding:9px 12px;font-size:.9rem;color:var(--text);
+  font-family:ui-monospace,monospace;cursor:pointer;
+  border-bottom:1px solid rgba(43,64,88,.35);
+}
+.grade-suggest .sg-item:last-child{border-bottom:none}
+.grade-suggest .sg-item:hover{background:var(--card-elevated)}
+.grade-suggest .sg-empty{padding:14px 12px;font-size:.85rem;color:var(--text-secondary)}
 button.primary{width:100%;margin-top:6px}
 button.link{
   background:transparent;border:none;color:var(--text-secondary);
@@ -305,8 +329,10 @@ button.link-btn:hover{border-color:var(--border-hover);background:var(--card-ele
 <section id="view-catalog" class="view">
 <div id="catalog-search-wrap">
 <div class="search">
-<input id="catalog-q" placeholder="Grade: 2150F / 700 / TMPTA" enterkeyhint="search" list="grades-list"/>
-<datalist id="grades-list"></datalist>
+<div class="combo">
+<input id="catalog-q" placeholder="Grade: 2150F / 700 / TMPTA" enterkeyhint="search" autocomplete="off"/>
+<div id="catalog-suggest" class="grade-suggest hidden" role="listbox" aria-label="Product grades"></div>
+</div>
 <button class="action" id="catalog-go">Search</button>
 </div>
 <div id="catalog-search-out"><div class="empty">Enter a product grade</div></div>
@@ -320,7 +346,10 @@ button.link-btn:hover{border-color:var(--border-hover);background:var(--card-ele
 <section id="view-xref" class="view">
 <div class="search">
 <select id="xref-company"></select>
-<input id="xref-grade" placeholder="Grade: 3016 / PH3016 / EB230"/>
+<div class="combo">
+<input id="xref-grade" placeholder="Grade: 3016 / PH3016 / EB230" autocomplete="off"/>
+<div id="xref-suggest" class="grade-suggest hidden" role="listbox" aria-label="Company grades"></div>
+</div>
 <button class="action" id="xref-go">Search</button>
 </div>
 <div class="results" id="xref-out"><div class="empty">Select company and enter a grade</div></div>
@@ -444,6 +473,41 @@ function resolveProduct(q) {
   if (products[n]) return products[n];
   const via = aliases[n];
   return via ? products[via] : null;
+}
+
+function catalogGradeGroups() {
+  if (Array.isArray(CATALOG.grade_groups) && CATALOG.grade_groups.length) return CATALOG.grade_groups;
+  const byFamily = {};
+  (CATALOG.grades || []).forEach(g => {
+    const p = products[norm(g)] || {};
+    const label = p.family_en || p.family || "Other";
+    if (!byFamily[label]) byFamily[label] = { family: p.family || "other", label, grades: [] };
+    byFamily[label].grades.push(g);
+  });
+  return Object.values(byFamily);
+}
+
+function showCatalogSuggest() {
+  const box = $("catalog-suggest");
+  if (!box) return;
+  const q = norm($("catalog-q").value);
+  let html = "";
+  catalogGradeGroups().forEach(group => {
+    const label = group.label || group.family || "";
+    const items = (group.grades || []).filter(g => !q || norm(g).startsWith(q));
+    if (!items.length) return;
+    html += '<div class="sg-head">' + esc(label) + '</div>';
+    items.forEach(g => {
+      html += '<div class="sg-item" role="option" data-grade="' + esc(g).replace(/"/g, "&quot;") + '">' + esc(g) + '</div>';
+    });
+  });
+  box.innerHTML = html || '<div class="sg-empty">No matching grade</div>';
+  box.classList.remove("hidden");
+}
+
+function hideCatalogSuggest() {
+  const box = $("catalog-suggest");
+  if (box) box.classList.add("hidden");
 }
 
 function list(items) {
@@ -865,6 +929,34 @@ function initXref() {
   if (companies.includes("IGM")) $("xref-company").value = "IGM";
 }
 
+function xrefCompanyGrades() {
+  const co = $("xref-company").value;
+  return gradesByCo[co] || [];
+}
+
+function showXrefSuggest() {
+  const box = $("xref-suggest");
+  if (!box) return;
+  const co = $("xref-company").value;
+  const q = norm($("xref-grade").value);
+  const items = xrefCompanyGrades().filter(g => !q || norm(g).startsWith(q));
+  let html = '<div class="sg-head">' + esc(co) + ' · ' + items.length + '</div>';
+  if (!items.length) {
+    html += '<div class="sg-empty">No matching grade</div>';
+  } else {
+    items.forEach(g => {
+      html += '<div class="sg-item" role="option" data-grade="' + esc(g).replace(/"/g, "&quot;") + '">' + esc(g) + '</div>';
+    });
+  }
+  box.innerHTML = html;
+  box.classList.remove("hidden");
+}
+
+function hideXrefSuggest() {
+  const box = $("xref-suggest");
+  if (box) box.classList.add("hidden");
+}
+
 function routeFromHash() {
   const h = (location.hash || "#finder").replace(/^#/, "");
   if (h.startsWith("catalog/")) {
@@ -888,16 +980,57 @@ document.querySelectorAll(".app-nav button").forEach(btn => {
 });
 $("finder-go").onclick = runFinder;
 $("finder-reset").onclick = resetFinder;
-$("catalog-go").onclick = catalogSearch;
-$("catalog-q").addEventListener("keydown", e => { if (e.key === "Enter") catalogSearch(); });
+$("catalog-go").onclick = () => { hideCatalogSuggest(); catalogSearch(); };
+$("catalog-q").addEventListener("keydown", e => {
+  if (e.key === "Enter") { hideCatalogSuggest(); catalogSearch(); }
+  else if (e.key === "Escape") hideCatalogSuggest();
+});
+$("catalog-q").addEventListener("focus", showCatalogSuggest);
+$("catalog-q").addEventListener("click", showCatalogSuggest);
+$("catalog-q").addEventListener("input", showCatalogSuggest);
+$("catalog-q").addEventListener("blur", () => setTimeout(hideCatalogSuggest, 200));
+const catalogSuggest = $("catalog-suggest");
+if (catalogSuggest) {
+  catalogSuggest.addEventListener("mousedown", e => {
+    if (e.target.closest(".sg-item")) e.preventDefault();
+  });
+  catalogSuggest.addEventListener("click", e => {
+    const item = e.target.closest(".sg-item");
+    if (!item) return;
+    $("catalog-q").value = item.dataset.grade;
+    hideCatalogSuggest();
+    catalogSearch();
+  });
+}
 $("catalog-back").onclick = catalogBack;
-$("xref-go").onclick = renderXref;
-$("xref-grade").addEventListener("keydown", e => { if (e.key === "Enter") renderXref(); });
+$("xref-go").onclick = () => { hideXrefSuggest(); renderXref(); };
+$("xref-company").addEventListener("change", () => {
+  const box = $("xref-suggest");
+  if (box && !box.classList.contains("hidden")) showXrefSuggest();
+});
+$("xref-grade").addEventListener("keydown", e => {
+  if (e.key === "Enter") { hideXrefSuggest(); renderXref(); }
+  else if (e.key === "Escape") hideXrefSuggest();
+});
+$("xref-grade").addEventListener("focus", showXrefSuggest);
+$("xref-grade").addEventListener("click", showXrefSuggest);
+$("xref-grade").addEventListener("input", showXrefSuggest);
+$("xref-grade").addEventListener("blur", () => setTimeout(hideXrefSuggest, 200));
+const xrefSuggest = $("xref-suggest");
+if (xrefSuggest) {
+  xrefSuggest.addEventListener("mousedown", e => {
+    if (e.target.closest(".sg-item")) e.preventDefault();
+  });
+  xrefSuggest.addEventListener("click", e => {
+    const item = e.target.closest(".sg-item");
+    if (!item) return;
+    $("xref-grade").value = item.dataset.grade;
+    hideXrefSuggest();
+    renderXref();
+  });
+}
 window.addEventListener("popstate", routeFromHash);
 
-(CATALOG.grades || []).forEach(g => {
-  const o = document.createElement("option"); o.value = g; $("grades-list").appendChild(o);
-});
 $("app-meta").textContent = (CATALOG.count || 0) + " products · " + (XREF.key_count || 0) + " xref keys · offline";
 initFinder();
 initXref();
